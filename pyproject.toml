@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "mtcg-nats-common"
-version = "0.2.0"
+version = "0.3.0"
 description = "Common NATS integration patterns for MTCG microservices"
 readme = "README.md"
 requires-python = ">=3.11"
