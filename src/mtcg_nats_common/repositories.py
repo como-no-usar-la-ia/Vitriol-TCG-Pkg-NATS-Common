@@ -143,9 +143,11 @@ class BaseOutboxRepository(ABC):
         events: list[OutboxEventRow] = []
         for row in result:
             payload = json.loads(row[13]) if isinstance(row[13], str) else row[13]
+            # Convert asyncpg UUID to string first, then to UUID
+            id_value = str(row[0]) if not isinstance(row[0], str) else row[0]
             events.append(
                 OutboxEventRow(
-                    id=uuid.UUID(row[0]),
+                    id=uuid.UUID(id_value),
                     service_name=row[1],
                     topic=row[7],
                     partition_key=row[8],
