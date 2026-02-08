@@ -14,6 +14,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = logging.getLogger(__name__)
 
+# Default max retry count for outbox events before moving to poison table
+DEFAULT_MAX_RETRY_COUNT = 5
+
 
 @dataclass
 class OutboxEventRow:
@@ -113,15 +116,19 @@ class BaseOutboxRepository(ABC):
             f"{event.event_id} ({event.event_type})"
         )
 
-    async def get_unpublished(self, limit: int = 100) -> list[OutboxEventRow]:
+    async def get_unpublished(self, limit: int = 100, max_retry_count: int | None = None) -> list[OutboxEventRow]:
         """Get unpublished events.
 
         Args:
             limit: Maximum events to return
+            max_retry_count: Maximum retry count (defaults to DEFAULT_MAX_RETRY_COUNT=5)
 
         Returns:
             List of unpublished events
         """
+        if max_retry_count is None:
+            max_retry_count = DEFAULT_MAX_RETRY_COUNT
+
         result = await self._session.execute(
             text("""
                 SELECT id, service_name, event_id, event_type, schema_version,
@@ -132,12 +139,12 @@ class BaseOutboxRepository(ABC):
                 FROM outbox_event_unified
                 WHERE service_name = :service_name
                   AND published = FALSE
-                  AND retry_count < 5
+                  AND retry_count < :max_retry_count
                 ORDER BY occurred_at
                 LIMIT :limit
                 FOR UPDATE SKIP LOCKED
             """),
-            {"service_name": self.service_name, "limit": limit},
+            {"service_name": self.service_name, "limit": limit, "max_retry_count": max_retry_count},
         )
 
         events: list[OutboxEventRow] = []
@@ -209,15 +216,19 @@ class BaseOutboxRepository(ABC):
             f"{outbox_id}: {error}"
         )
 
-    async def move_to_poison(self, limit: int = 100) -> int:
-        """Move events with retry_count >= 5 to poison table.
+    async def move_to_poison(self, limit: int = 100, max_retry_count: int | None = None) -> int:
+        """Move events with retry_count >= max_retry_count to poison table.
 
         Args:
             limit: Maximum events to move
+            max_retry_count: Minimum retry count to consider as poison (defaults to DEFAULT_MAX_RETRY_COUNT=5)
 
         Returns:
             Number of events moved
         """
+        if max_retry_count is None:
+            max_retry_count = DEFAULT_MAX_RETRY_COUNT
+
         result = await self._session.execute(
             text("""
                 WITH moved AS (
@@ -226,7 +237,7 @@ class BaseOutboxRepository(ABC):
                         SELECT id FROM outbox_event_unified
                         WHERE service_name = :service_name
                           AND published = FALSE
-                          AND retry_count >= 5
+                          AND retry_count >= :max_retry_count
                         ORDER BY created_at
                         LIMIT :limit
                         FOR UPDATE SKIP LOCKED
@@ -250,7 +261,7 @@ class BaseOutboxRepository(ABC):
                 FROM moved
                 RETURNING original_id
             """),
-            {"service_name": self.service_name, "limit": limit},
+            {"service_name": self.service_name, "limit": limit, "max_retry_count": max_retry_count},
         )
         moved_ids = [row[0] for row in result]
         count = len(moved_ids)

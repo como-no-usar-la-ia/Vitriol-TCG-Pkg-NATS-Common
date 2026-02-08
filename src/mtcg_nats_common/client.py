@@ -17,7 +17,7 @@ class BaseNatsService:
     Connection behavior:
     - Automatic reconnection with exponential backoff
     - Infinite retries by default (max_reconnect_attempts=-1)
-    - Reconnect delay: 2 seconds between attempts
+    - Reconnect delay: from NATS_RECONNECT_WAIT_SECONDS env var (default: 2 seconds)
     - Connection name: Uses service-specific client ID for identification
 
     Graceful shutdown:
@@ -30,6 +30,8 @@ class BaseNatsService:
 
     # Maximum reconnection attempts (None = infinite, int = limit)
     MAX_RECONNECT_ATTEMPTS = None
+    # Default reconnect wait time in seconds (can be overridden by settings)
+    DEFAULT_RECONNECT_WAIT_SECONDS = 2
 
     def __init__(
         self,
@@ -37,6 +39,7 @@ class BaseNatsService:
         nats_client_id: str | None = None,
         service_name: str = "service",
         max_reconnect_attempts: int | None = None,
+        reconnect_wait_seconds: int | None = None,
     ) -> None:
         """Initialize NATS service.
 
@@ -45,12 +48,14 @@ class BaseNatsService:
             nats_client_id: Client ID for identification (auto-generated if None)
             service_name: Name of the service for client ID generation
             max_reconnect_attempts: Maximum reconnection attempts (None = infinite)
+            reconnect_wait_seconds: Delay between reconnect attempts (default: 2)
         """
         self._nc: NatsClient | None = None
         self._js: JetStreamContext | None = None
         self._nats_url = nats_url
         self._nats_client_id = nats_client_id or self._generate_client_id(service_name)
         self._max_reconnect_attempts = max_reconnect_attempts or self.MAX_RECONNECT_ATTEMPTS
+        self._reconnect_wait_seconds = reconnect_wait_seconds or self.DEFAULT_RECONNECT_WAIT_SECONDS
         self._connect_attempt = 0
 
     def _generate_client_id(self, service_name: str) -> str:
@@ -75,13 +80,13 @@ class BaseNatsService:
         Reconnection behavior:
         - If max_reconnect_attempts is None: infinite retries (resilient mode)
         - If max_reconnect_attempts is set: limited retries with failure on exhaustion
-        - Reconnect delay: 2 seconds between attempts
+        - Reconnect delay: reconnect_wait_seconds between attempts
         """
         max_attempts = -1 if self._max_reconnect_attempts is None else self._max_reconnect_attempts
 
         self._nc = await nats.connect(
             servers=[self._nats_url],
-            reconnect_time_wait=2,
+            reconnect_time_wait=self._reconnect_wait_seconds,
             max_reconnect_attempts=max_attempts,
             error_cb=self._error_callback,
             disconnected_cb=self._disconnected_callback,

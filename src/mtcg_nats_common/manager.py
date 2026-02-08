@@ -36,11 +36,19 @@ class NatsServiceManager:
 
         Args:
             service_factory: Factory function to create NATS service instances
-            max_reconnect_attempts: Maximum reconnection attempts (None = infinite)
+            max_reconnect_attempts: Maximum reconnection attempts (None = infinite, default from settings)
         """
+        from mtcg_common.config import get_base_settings
+
+        base_settings = get_base_settings()
+
         self._service: T | None = None
         self._service_factory = service_factory
-        self._max_reconnect_attempts = max_reconnect_attempts
+        # Use provided value or fall back to settings
+        if max_reconnect_attempts is not None:
+            self._max_reconnect_attempts = max_reconnect_attempts
+        else:
+            self._max_reconnect_attempts = base_settings.nats_max_reconnect_attempts
         self._lock = asyncio.Lock()
 
     async def get_service(self) -> T:
