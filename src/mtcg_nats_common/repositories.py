@@ -242,22 +242,35 @@ class BaseOutboxRepository(ABC):
                         LIMIT :limit
                         FOR UPDATE SKIP LOCKED
                     )
-                    RETURNING id, service_name, event_id, event_type, payload,
-                              retry_count, last_error
+                    RETURNING id, service_name, event_id, event_type, schema_version,
+                              occurred_at, producer, topic, partition_key, tenant_id,
+                              user_id, correlation_id, idempotency_key, payload,
+                              retry_count, last_error, last_attempt_at
                 )
                 INSERT INTO outbox_poison_unified (
-                    service_name, topic, original_id,
-                    event_id, event_type, payload, retry_count, last_error
+                    service_name, original_id, event_id, event_type, schema_version,
+                    occurred_at, producer, topic, partition_key, tenant_id,
+                    user_id, correlation_id, idempotency_key, payload,
+                    retry_count, last_error, last_attempt_at
                 )
                 SELECT
                     service_name,
-                    event_type as topic,
                     id as original_id,
                     event_id,
                     event_type,
+                    schema_version,
+                    occurred_at,
+                    producer,
+                    topic,
+                    partition_key,
+                    tenant_id,
+                    user_id,
+                    correlation_id,
+                    idempotency_key,
                     payload,
                     retry_count,
-                    last_error
+                    last_error,
+                    last_attempt_at
                 FROM moved
                 RETURNING original_id
             """),
