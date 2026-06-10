@@ -2,7 +2,7 @@ variables:
   PACKAGE_NAME: mtcg-nats-common
   PYTHON_VERSION: "3.11"
   # Solo los servicios con NATS dependen de mtcg-nats-common
-  DOWNSTREAM_SERVICES: "bff catalog library ingest vector"
+  DOWNSTREAM_SERVICES: "bff catalog library ingest vector social"
 
 include:
   - project: '$CI_PROJECT_NAMESPACE/ci-templates'
