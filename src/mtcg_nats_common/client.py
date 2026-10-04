@@ -1,14 +1,29 @@
 """Base NATS client with connection management and JetStream."""
 
-import asyncio
 import logging
-from typing import Callable
+from urllib.parse import urlsplit, urlunsplit
 
 import nats
-from nats.js import JetStreamContext
 from nats.aio.client import Client as NatsClient
+from nats.js import JetStreamContext
 
 logger = logging.getLogger(__name__)
+
+
+def _redact_url(url: str) -> str:
+    """Quita el userinfo (user:pass) de una URL de conexión, sin lanzar.
+
+    El userinfo se corta en el último '@' del netloc (soporta '@' en el
+    password). Entradas sin credenciales o malformadas vuelven sin cambios.
+    Duplicado a propósito de mtcg_common.security.url_redaction.redact_url:
+    este paquete no declara dependencia de mtcg-common y un fix de seguridad
+    no puede tener una vía de fallo por ImportError.
+    """
+    parts = urlsplit(url)
+    if "@" not in parts.netloc:
+        return url
+    _, _, hostport = parts.netloc.rpartition("@")
+    return urlunsplit(parts._replace(netloc=hostport))
 
 
 class BaseNatsService:
@@ -95,7 +110,7 @@ class BaseNatsService:
         )
         self._js = self._nc.jetstream()
         self._connect_attempt = 0  # Reset on successful connection
-        logger.info(f"Connected to NATS at {self._nats_url} as {self._nats_client_id}")
+        logger.info(f"Connected to NATS at {_redact_url(self._nats_url)} as {self._nats_client_id}")
 
     async def close(self) -> None:
         """Close NATS connection."""
